@@ -1,25 +1,64 @@
-# Cohort_Watch – System Overview (Publication)
 
-## Purpose
-Cohort_Watch enables **rapid infection surveillance** by executing parameterized queries over clinical data (openEHR AQL) and delivering actionable summaries to clinicians and researchers. It bridges the gap between ad-hoc cohort requests and heavy dashboard/data-warehouse solutions.
+---
 
-## Implementation
-- **Backend**: FastAPI with JWT/API-key auth; roles: admin/viewer.
-- **Persistence**: SQLite (dev) or Postgres (prod). Tables: `users(email, role)`, `jobs`, `job_runs`, `password_resets`.
-- **Execution**: AQL/Mock engine; outputs CSV and a one-page PDF summary per run.
-- **Reporting**: SMTP email with attachments; exports available via API.
-- **Observability**: Per-run metrics persisted; summary endpoints power an in-app metrics panel.
+# 📄 System_Overview.md (for publication)
 
-## Current Capabilities
-- Multi-job scheduling/execution (manual trigger via API/UI).
-- Admin UI for creating, editing, deleting jobs and managing users.
-- Metrics panel summarizing recent runs and success rates.
-- Password reset via email token; change-password endpoint.
-- Export latest CSV/PDF artifacts for each job.
+```markdown
+# Cohort_Watch – System Overview
+
+## Motivation
+Rapid identification and continuous monitoring of clinical cohorts is vital for **infection control, patient safety, and research responsiveness**. Traditional dashboards and data warehouses are valuable but slow to implement. **Cohort_Watch** addresses this gap by enabling **lightweight, configurable, and rapid deployment** of cohort monitoring pipelines.
+
+## Core Concept
+Cohort_Watch is a **job-based system**:  
+- Each **job** defines a cohort query (e.g., patients with infection X).  
+- Executions (**job runs**) query the clinical data repository (e.g., openEHR, Postgres), transform results into **CSV/PDF**, and optionally email them to recipients.  
+- Jobs and runs are tracked in a database with metrics and export capabilities.
+
+## System Components
+1. **Backend (FastAPI)**
+   - Auth (JWT + API Key).
+   - Job orchestration (create, run, edit, delete).
+   - Run tracking + metrics APIs.
+   - Export of latest CSV/PDF.
+2. **Database**
+   - `users(email, role)` – with admin/viewer roles and reset tokens.
+   - `jobs` – definitions of monitored cohorts.
+   - `job_runs` – execution logs, results, status.
+   - `password_resets` – tokenized reset flow.
+3. **Execution Engine**
+   - Supports **mock data** (dev) and **openEHR AQL** (prod).
+   - Converts to **CSV** and generates one-page **PDF summaries**.
+4. **Email Subsystem**
+   - SMTP with TLS/SSL.
+   - Sends job results as attachments.
+   - Sends password reset tokens.
+5. **Web UI**
+   - Tailwind CSS–based interface.
+   - Tabs for Jobs, Runs, Metrics, Users.
+   - Inline editing, job creation, exports, and user management.
+
+## Workflow
+1. Admin creates a job (define cohort + recipients).
+2. A job is run (manual trigger).
+3. Engine executes query → CSV + PDF.
+4. Results are **archived** + **emailed**.
+5. Job run logged in DB; metrics updated.
+6. Users can browse/export latest results or inspect history.
 
 ## Deployment
-- Docker Compose with **Postgres 16** and Nginx static UI.
-- Single environment file under `config/.env` (sample provided).
+- **Production**: Docker Compose with Postgres + FastAPI + Nginx (UI).  
+- **Development**: SQLite backend, run via `uvicorn`.
 
 ## Extensibility
-- Alert logic (thresholds/anomalies), FHIR export, and richer dashboards can be added without altering core abstractions.
+- Planned enhancements:
+  - Alerting logic (thresholds, anomalies).
+  - FHIR export endpoints.
+  - Dashboard with richer visualization.
+
+## Target Audience
+- Hospital infection control teams.
+- Clinical researchers needing daily cohort monitoring.
+- Digital health ecosystems with openEHR/FHIR infrastructures.
+
+---

@@ -1,95 +1,119 @@
+# Cohort_Watch
 
+**Cohort_Watch** is an open-source framework for **rapid cohort monitoring and infection surveillance**.  
+It enables clinicians, researchers, and infection control teams to quickly define patient cohorts, run parameterized queries, and receive daily/near real-time updates in structured formats (CSV, PDF, API, email).
 
 ---
 
-## Quickstart with Postgres
+## ✨ Features
+
+- **Multi-job orchestration**
+  - Define multiple cohort jobs with flexible parameters.
+  - Persisted in database (`jobs`, `job_runs`).
+- **Flexible backends**
+  - Runs against **Postgres** or **SQLite** (dev).
+  - Queries can be backed by **openEHR AQL** or **mock mode**.
+- **Authentication & Roles**
+  - **JWT** login and optional **API Key**.
+  - Role-based access: `admin` (full control), `viewer` (read-only).
+- **Emailing**
+  - SMTP integration with TLS/SSL.
+  - Automated delivery of **CSV** + **PDF** attachments.
+  - Password reset tokens via email.
+- **Metrics**
+  - Run history stored in DB.
+  - Per-job success rates and last runs accessible via API and UI.
+- **Admin Tools**
+  - User CRUD (create, update, delete).
+  - Job creation, editing, and deletion.
+  - Export latest CSV/PDF of any job.
+- **Web UI**
+  - Tailwind-based, tabbed console.
+  - Jobs, Runs, Metrics, and Users management.
+  - Inline editing and export actions.
+
+---
+
+## 🏗️ Architecture
+
+- **API**: [FastAPI](https://fastapi.tiangolo.com/) backend for auth, jobs, runs, exports
+- **DB**: PostgreSQL (production) or SQLite (development)
+- **Engine**: Executes AQL/Mock queries → CSV + PDF
+- **Email**: SMTP with attachments
+- **UI**: Nginx-served Tailwind dashboard
+
+![Architecture Diagram](docs/architecture.png)
+
+---
+
+## 🚀 Quickstart (Docker Compose)
 
 ```bash
 cd deploy
 export JWT_SECRET=change-me
+export API_KEY=optional-api-key
 export EMAIL_HOST=smtp.example.com
 export EMAIL_PORT=587
 export EMAIL_USER=user@example.com
 export EMAIL_PASSWORD=secret
 export EMAIL_SENDER=cohortwatch@example.com
-export EMAIL_RECIPIENTS=doctor@example.com,researcher@example.org
+export EMAIL_RECIPIENTS=doctor@example.com
+export SEED_ADMIN_EMAIL=admin@example.com
+export SEED_VIEWER_EMAIL=viewer@example.com
+export CORS_ALLOW_ORIGINS=http://localhost:8090
 docker compose up --build
 ```
 
-**API Endpoints** (FastAPI):
-- `GET /health`
-- `POST /auth/login` (body: `{username,password}`)
-- `GET /jobs`
-- `POST /jobs` (body: `{name, description?, recipients[]}`)
-- `POST /jobs/{job_id}/run`
-- `GET /jobs/{job_id}/runs?limit=&offset=`
-- `GET /job_runs?job_id=&limit=&offset=`
-
-SMTP is optional; if not configured, emails are skipped with a log message.
-
+- **UI:** http://localhost:8090/  
+- **API:** http://localhost:8000/docs
 
 ---
 
-## Security & Auth
-- JWT-based auth (HS256). Set `JWT_SECRET` in production.
-- All endpoints except `/health` and `/auth/login` require `Authorization: Bearer <token>`.
-- CORS is restricted via `CORS_ALLOW_ORIGINS` (comma-separated). Default allows `*` for dev.
+## 🔑 Authentication
 
-## Minimal UI Console
-- Served from `ui/dist/` (via Nginx in `ui` service).
-- Login (admin/admin on first run), list jobs, trigger runs, view recent runs.
-- API proxied under `/api/*` and `/auth/*` by Nginx.
-
-
+- **JWT Login**: `POST /auth/login` → `{username,password}`  
+  Use header: `Authorization: Bearer <token>`
+- **API Key (read-only)**: header `X-API-Key: <your-api-key>`
+- **Password Reset Flow**:
+  - `POST /auth/request_reset?username=...`
+  - `POST /auth/reset_password?token=...&new_password=...`
 
 ---
 
-## Configuration
-Place your settings under `config/`:
-- `.env.sample` → copy to `.env` for environment variables (security, DB, email, CORS)
-- `settings.yml` → runtime flags (mock vs live, seeding hints, email toggles)
+## 📊 Key Endpoints
 
-Auth options:
-- **JWT** (default): obtain a token via `POST /auth/login` and send `Authorization: Bearer <token>`
-- **API Key**: set `API_KEY` in `.env` and send header `X-API-Key: <value>` to access protected endpoints
+**Jobs**
+- `POST /jobs` – create new job
+- `PATCH /jobs/{id}` – update description, recipients, active flag
+- `DELETE /jobs/{id}` – delete job + runs
+- `POST /jobs/{id}/run` – run job
+- `GET /jobs/{id}/export/csv|pdf` – download latest results
 
-Change password:
+**Runs & Metrics**
+- `GET /jobs/{id}/runs`
+- `GET /job_runs`
+- `GET /metrics/summary`
+- `GET /metrics/job/{id}`
+
+**Users (admin)**
+- `GET /users`
+- `POST /users`
+- `PATCH /users/{id}`
+- `DELETE /users/{id}`
+
+---
+
+## 🧑‍💻 Development (local, no Docker)
+
+```bash
+python3 -m venv venv && source venv/bin/activate
+pip install -r requirements.txt
+export DB_URL=sqlite:///cohort_watch.db
+uvicorn cohort_watch.api:app --reload
 ```
-POST /auth/change_password?old_password=...&new_password=...
-Authorization: Bearer <token>
-```
-
 
 ---
 
-## New Security & Ops Features
-- **Role-based access**: `admin` and `viewer`. Admin required for mutating actions (create job, run job).
-- **Password reset via email token**:
-  - `POST /auth/request_reset?username=<name>` → sends token by email
-  - `POST /auth/reset_password?token=<token>&new_password=<pwd>`
-- **API Key support**: set `API_KEY` in `.env`, send `X-API-Key` header.
-- **Metrics dashboard endpoints**:
-  - `GET /metrics/summary?n=10` → last *n* runs per job + success rates
-  - `GET /metrics/job/{job_id}?n=25` → detailed recent runs for a job
+## 📜 License
 
-
-
-### Default seeded users (dev)
-- **admin** / **admin** — role: admin — email: from `SEED_ADMIN_EMAIL` (default `admin@example.com`)
-- **viewer** / **viewer** — role: viewer — email: from `SEED_VIEWER_EMAIL` (default `viewer@example.com`)
-
-The UI console now includes a **Metrics Summary** panel (last N runs per job, success rates).
-
-
-### Admin Endpoints (Users & Jobs)
-- `GET /users` — list users (admin)
-- `POST /users` — create user (admin) `{username,email,password,role,is_active}`
-- `PATCH /users/{id}` — update email/password/role/is_active (admin)
-- `DELETE /users/{id}` — delete user (admin)
-- `DELETE /jobs/{id}` — delete a job and its runs (admin)
-
-
-### Job management & export
-- `PATCH /jobs/{id}` — update job `description`, `recipients`, `is_active`
-- `GET /jobs/{id}/export/csv` — download latest archived CSV (run the job first)
-- `GET /jobs/{id}/export/pdf` — download latest archived PDF
+MIT License — see [LICENSE](LICENSE).

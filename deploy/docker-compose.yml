@@ -1,3 +1,4 @@
+version: "3.8"
 services:
   db:
     image: postgres:16
@@ -6,10 +7,12 @@ services:
       POSTGRES_DB: cohort_watch
       POSTGRES_USER: admin
       POSTGRES_PASSWORD: admin
+    ports:
+      - "5432:5432"
     volumes:
       - dbdata:/var/lib/postgresql/data
     healthcheck:
-      test: ['CMD-SHELL','pg_isready -U admin -d cohort_watch']
+      test: ["CMD-SHELL","pg_isready -U admin -d cohort_watch"]
       interval: 10s
       timeout: 5s
       retries: 10
@@ -18,30 +21,14 @@ services:
     build:
       context: ..
       dockerfile: deploy/api/Dockerfile
-    restart: unless-stopped
     environment:
-      DB_ENGINE: postgres
-      DB_HOST: db
-      DB_PORT: 5432
-      DB_NAME: cohort_watch
-      DB_USER: admin
-      DB_PASSWORD: admin
-      JWT_SECRET: admin
-      DEFAULT_ADMIN_USER: admin
-      DEFAULT_ADMIN_PASSWORD: admin
-      EMAIL_TEST_MODE: "true"
-      SMTP_HOST: smtp
-      SMTP_PORT: 25
-      SMTP_STARTTLS: "false"
-      EMAIL_FROM: alerts@example.com
-      ARCHIVE_PATH: /app/storage/archive
-      TEMPLATE_STORE: /app/storage/templates
-      MOCK_DATA_PATH: /app/storage/archive/2025-08-08/Diagnose_Mock_Job__diagnose_patients.aql__2025-08-08.csv
-    volumes:
-      - ../storage:/app/storage
+      - DB_URL=postgresql://admin:admin@db:5432/cohort_watch
+      - JWT_SECRET=${JWT_SECRET:-dev-secret}
     depends_on:
       db:
         condition: service_healthy
+    volumes:
+      - ../:/app
     ports:
       - "8000:8000"
 
@@ -49,7 +36,6 @@ services:
     build:
       context: ..
       dockerfile: deploy/ui/Dockerfile
-    restart: unless-stopped
     depends_on:
       - api
     ports:

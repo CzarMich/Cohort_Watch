@@ -1,30 +1,33 @@
-import csv, io, hashlib, os
-from reportlab.lib.pagesizes import A4
+import json
+from pathlib import Path
+from datetime import datetime
+from io import BytesIO
 from reportlab.pdfgen import canvas
 
-def to_csv_bytes(rows, headers=None) -> bytes:
-    buf = io.StringIO()
-    w = csv.writer(buf)
-    if headers: w.writerow(headers)
-    for r in rows: w.writerow(r)
-    return buf.getvalue().encode()
+def run_aql(job_name: str, mock_path: Path = Path('data/mock/openehr_results.json')) -> list[dict]:
+    """Return mock results if file exists, else a tiny hard-coded list."""
+    if mock_path.exists():
+        return json.loads(mock_path.read_text(encoding='utf-8'))
+    return [
+        {"patient_id": "p001", "icd10": "U07.1", "timestamp": datetime.utcnow().isoformat()+'Z'},
+        {"patient_id": "p002", "icd10": "A15.0", "timestamp": datetime.utcnow().isoformat()+'Z'}
+    ]
 
-def pdf_summary_bytes(title: str, rows_count: int) -> bytes:
-    buf = io.BytesIO()
-    c = canvas.Canvas(buf, pagesize=A4)
-    c.setFont("Helvetica-Bold", 16)
-    c.drawString(72, 800, title)
-    c.setFont("Helvetica", 12)
-    c.drawString(72, 770, f"Row count: {rows_count}")
+def to_csv_bytes(rows: list[dict]) -> bytes:
+    if not rows:
+        return b""
+    keys = list({k for row in rows for k in row.keys()})
+    out = [",".join(keys)]
+    for r in rows:
+        out.append(",".join(str(r.get(k, "")) for k in keys))
+    return ("\n".join(out)).encode("utf-8"")
+
+def pdf_summary_bytes(rows: list[dict]) -> bytes:
+    buf = BytesIO()
+    c = canvas.Canvas(buf, pagesize=(595,842))
+    c.setTitle("Cohort_Watch Summary")
+    c.drawString(40, 800, "Cohort_Watch – Summary Report")
+    c.drawString(40, 780, f"Records: {len(rows)}")
     c.showPage()
     c.save()
     return buf.getvalue()
-
-def sha256(b: bytes) -> str:
-    return hashlib.sha256(b).hexdigest()
-
-def run_aql(aql: str) -> list[tuple]:
-    # Placeholder execution. For demo, return 3 rows.
-    return [("patient-001","U07.1","2025-08-07T08:00:00Z"),
-            ("patient-002","U07.1","2025-08-07T09:00:00Z"),
-            ("patient-003","U07.1","2025-08-07T10:00:00Z")]

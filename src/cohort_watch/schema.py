@@ -1,50 +1,37 @@
-SCHEMA = """
+SCHEMA = "
 CREATE TABLE IF NOT EXISTS users (
-  id SERIAL PRIMARY KEY,
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
   username TEXT UNIQUE NOT NULL,
+  email TEXT,
   password_hash TEXT NOT NULL,
-  role TEXT NOT NULL CHECK (role IN ('admin','editor','viewer')) DEFAULT 'viewer',
-  is_active BOOLEAN NOT NULL DEFAULT TRUE,
-  created_at TIMESTAMPTZ DEFAULT NOW()
+  role TEXT NOT NULL DEFAULT 'admin',
+  is_active INTEGER NOT NULL DEFAULT 1
 );
-
-CREATE TABLE IF NOT EXISTS invitations (
-  id SERIAL PRIMARY KEY,
-  email TEXT NOT NULL,
-  role TEXT NOT NULL CHECK (role IN ('admin','editor','viewer')),
-  token TEXT UNIQUE NOT NULL,
-  expires_at TIMESTAMPTZ NOT NULL,
-  used BOOLEAN NOT NULL DEFAULT FALSE,
-  created_at TIMESTAMPTZ DEFAULT NOW()
-);
-
 CREATE TABLE IF NOT EXISTS jobs (
-  name TEXT PRIMARY KEY,
-  enabled BOOLEAN NOT NULL DEFAULT TRUE,
-  engine TEXT NOT NULL DEFAULT 'openehr',
-  interval_minutes INTEGER NOT NULL DEFAULT 60
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT UNIQUE NOT NULL,
+  description TEXT,
+  recipients TEXT,
+  is_active INTEGER NOT NULL DEFAULT 1
+);
+CREATE TABLE IF NOT EXISTS job_runs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  job_id INTEGER NOT NULL,
+  started_at TEXT NOT NULL,
+  finished_at TEXT,
+  status TEXT NOT NULL,
+  records INTEGER NOT NULL DEFAULT 0,
+  error TEXT,
+  FOREIGN KEY(job_id) REFERENCES jobs(id)
+);
+"
+CREATE TABLE IF NOT EXISTS password_resets (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  username TEXT NOT NULL,
+  token TEXT NOT NULL UNIQUE,
+  expires_at TEXT NOT NULL,
+  used INTEGER NOT NULL DEFAULT 0
 );
 
-CREATE TABLE IF NOT EXISTS job_queries (
-  id SERIAL PRIMARY KEY,
-  job_name TEXT NOT NULL REFERENCES jobs(name) ON DELETE CASCADE,
-  label TEXT,
-  aql_template TEXT NOT NULL,
-  order_index INTEGER NOT NULL DEFAULT 0,
-  active BOOLEAN NOT NULL DEFAULT TRUE
-);
-
-CREATE TABLE IF NOT EXISTS sent_reports (
-  id SERIAL PRIMARY KEY,
-  job_name TEXT NOT NULL,
-  run_timestamp TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  email_to TEXT,
-  subject TEXT,
-  csv_path TEXT,
-  pdf_path TEXT,
-  row_count INTEGER,
-  csv_sha256 TEXT,
-  pdf_sha256 TEXT,
-  status TEXT NOT NULL DEFAULT 'sent'
-);
-"""
+-- Best-effort migration for existing DBs
+ALTER TABLE users ADD COLUMN email TEXT;

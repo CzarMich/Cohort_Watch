@@ -1,62 +1,25 @@
-# Cohort_Watch – System Overview
+# Cohort_Watch – System Overview (Publication)
 
 ## Purpose
-Cohort_Watch was developed as a **rapid infection surveillance framework** to support clinicians and researchers in monitoring patient cohorts. The system is designed as a lightweight alternative to comprehensive dashboards or data warehouses, enabling timely delivery of cohort data in clinical and research settings.
+Cohort_Watch enables **rapid infection surveillance** by executing parameterized queries over clinical data (openEHR AQL) and delivering actionable summaries to clinicians and researchers. It bridges the gap between ad-hoc cohort requests and heavy dashboard/data-warehouse solutions.
 
----
-
-## Architecture
-Cohort_Watch is implemented as a modular ETL pipeline with the following core components:
-
-1. **Configuration Management**  
-   - Centralized configuration using `.env` and YAML files.  
-   - Supports global settings, job-specific parameters, and mock/live data modes.  
-
-2. **Database Layer**  
-   - SQLite or PostgreSQL backend.  
-   - Key tables:  
-     - `jobs` → job definitions (AQL query, schedule, recipients).  
-     - `job_state` → execution state and timestamps.  
-     - `job_metrics` → performance metrics (execution time, error counts, results).  
-
-3. **Job Execution Engine**  
-   - Multi-job execution with independent intervals.  
-   - State-aware scheduling using `last_run_time` and `end_run_time`.  
-   - Supports both real-time queries against openEHR CDRs and mock data testing.  
-
-4. **Query Integration**  
-   - Parameterized openEHR AQL queries.  
-   - Placeholders for dynamic date ranges (start/end).  
-   - Results handled as structured JSON records.  
-
-5. **Reporting and Dissemination**  
-   - Automated email output to clinicians and researchers.  
-   - Configurable templates in YAML.  
-   - CSV/PDF export planned.  
-
-6. **Metrics and Logging**  
-   - Centralized logging with configurable verbosity.  
-   - Daily log rotation and automatic 30-day cleanup.  
-   - Execution metrics stored in `job_metrics` for auditing and optimization.  
-
----
+## Implementation
+- **Backend**: FastAPI with JWT/API-key auth; roles: admin/viewer.
+- **Persistence**: SQLite (dev) or Postgres (prod). Tables: `users(email, role)`, `jobs`, `job_runs`, `password_resets`.
+- **Execution**: AQL/Mock engine; outputs CSV and a one-page PDF summary per run.
+- **Reporting**: SMTP email with attachments; exports available via API.
+- **Observability**: Per-run metrics persisted; summary endpoints power an in-app metrics panel.
 
 ## Current Capabilities
-- Multi-job configuration and scheduling.  
-- Database-backed job management.  
-- Mock/live data execution modes.  
-- Automated email delivery of cohort results.  
-- Runtime metrics collection and structured logging.  
+- Multi-job scheduling/execution (manual trigger via API/UI).
+- Admin UI for creating, editing, deleting jobs and managing users.
+- Metrics panel summarizing recent runs and success rates.
+- Password reset via email token; change-password endpoint.
+- Export latest CSV/PDF artifacts for each job.
 
----
+## Deployment
+- Docker Compose with **Postgres 16** and Nginx static UI.
+- Single environment file under `config/.env` (sample provided).
 
-## Future Extensions
-- **Threshold-based alerting** for infection control.  
-- **FHIR interoperability**, enabling export of results as FHIR resources.  
-- **Dashboard visualisation** for monitoring and job administration.  
-- **PDF/CSV reporting** for structured dissemination.  
-
----
-
-## Summary
-Cohort_Watch provides a flexible, lightweight, and extensible approach to rapid cohort monitoring. Its architecture ensures both robustness (through metrics and state management) and adaptability (through mock/live modes and configurable outputs), making it suitable for deployment in clinical research and infection control scenarios.
+## Extensibility
+- Alert logic (thresholds/anomalies), FHIR export, and richer dashboards can be added without altering core abstractions.

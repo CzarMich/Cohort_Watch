@@ -1,48 +1,47 @@
+
 import os, bcrypt, jwt
 from datetime import datetime, timedelta
-from fastapi import HTTPException, Depends
-from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from .db import conn
+from fastapi import HTTPException, Header
 
-JWT_SECRET = os.getenv("JWT_SECRET", "admin")
-security = HTTPBearer()
+JWT_SECRET = os.getenv('JWT_SECRET', 'dev-secret')
+JWT_ALG = 'HS256'
 
 def hash_password(pw: str) -> str:
     return bcrypt.hashpw(pw.encode(), bcrypt.gensalt()).decode()
 
-def verify_password(pw: str, hashed: str) -> bool:
+def verify_password(pw: str, pw_hash: str) -> bool:
     try:
-        return bcrypt.checkpw(pw.encode(), hashed.encode())
+        return bcrypt.checkpw(pw.encode(), pw_hash.encode())
     except Exception:
         return False
 
-def create_token(payload: dict, ttl_hours: int = 8) -> str:
-    to_encode = payload | {"iat": int(datetime.utcnow().timestamp()), "exp": int((datetime.utcnow()+timedelta(hours=ttl_hours)).timestamp())}
-    return jwt.encode(to_encode, JWT_SECRET, algorithm="HS256")
+def create_token(username: str, role: str = 'admin', ttl_minutes: int = 60) -> str:
+    payload = {'sub': username, 'role': role, 'exp': datetime.utcnow() + timedelta(minutes=ttl_minutes)}
+    return jwt.encode(payload, JWT_SECRET, algorithm=JWT_ALG)
 
 def decode_token(token: str) -> dict:
     try:
-        return jwt.decode(token, JWT_SECRET, algorithms=["HS256"])
-    except jwt.PyJWTError:
-        raise HTTPException(401, "Invalid token")
+        return jwt.decode(token, JWT_SECRET, algorithms=[JWT_ALG])
+    except jwt.ExpiredSignatureError:
+        raise HTTPException(status_code=401, detail="Token expired")
+    except jwt.InvalidTokenError:
+        raise HTTPException(status_code=401, detail="Invalid token")
 
-def require_role(*roles):
-    def dep(creds: HTTPAuthorizationCredentials = Depends(security)):
-        payload = decode_token(creds.credentials)
-        if roles and payload.get("role") not in roles:
-            raise HTTPException(403, "Insufficient role")
-        return payload
-    return dep
+def auth_dependency(authorization: str = Header(None), x_api_key: str = Header(None, alias="X-API-Key")):
+    api_key_env = os.getenv("API_KEY", "").strip()
+    if x_api_key and api_key_env and x_api_key == api_key_env:
+        # API key auth path
+        return {"sub": "api-key", "role": "apikey"}
+    # Fallback to JWT
+    if not authorization or not authorization.lower().startswith("bearer "):
+        raise HTTPException(status_code=401, detail="Missing bearer token or X-API-Key")
+    token = authorization.split(" ", 1)[1].strip()
+    return decode_token(token)
 
-def get_current_user(creds: HTTPAuthorizationCredentials = Depends(security)) -> dict:
-    return decode_token(creds.credentials)
 
-def seed_default_admin():
-    username = os.getenv("DEFAULT_ADMIN_USER", "admin")
-    password = os.getenv("DEFAULT_ADMIN_PASSWORD", "admin")
-    with conn() as c:
-        cu = c.cursor()
-        cu.execute("SELECT id FROM users WHERE username=%s", (username,))
-        if not cu.fetchone():
-            cu.execute("INSERT INTO users(username,password_hash,role) VALUES (%s,%s,'admin')",
-                       (username, hash_password(password)))
+def require_role(user: dict, roles: list[str]):
+    role = user.get('role') or user.get('payload', {}).get('role')
+    if role not in roles:
+        from fastapi import HTTPException
+        raise HTTPException(status_code=403, detail="Insufficient role")
+    return True

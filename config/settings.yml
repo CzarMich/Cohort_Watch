@@ -1,0 +1,19 @@
+# Cohort_Watch settings (sample)
+logging:
+  verbose: true
+
+mode:
+  mock: true   # if true, engine will read data/mock/openehr_results.json
+
+seed:
+  admin_user:
+    username: admin
+    password: admin
+  job:
+    name: Diagnose_Mock_Job
+    description: Mock job using local JSON results
+    recipients_from_env: true
+
+email:
+  attach_csv: true
+  attach_pdf: true

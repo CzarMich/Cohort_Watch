@@ -1,154 +1,95 @@
-# Cohort_Watch
 
-Cohort_Watch is a lightweight, extensible framework for **rapid cohort monitoring and infection surveillance**.  
-It combines openEHR AQL queries, structured job management, and automated reporting to deliver **real-time insights** to clinicians and researchers without requiring a full data warehouse or dashboard deployment.
 
 ---
 
-## ✨ Features
+## Quickstart with Postgres
 
-- **Multi-job execution**  
-  Define and run multiple cohort queries in parallel, each with its own schedule, query, and reporting configuration.
-
-- **Database-driven configuration**  
-  Job state, metrics, and configuration are stored in a database (SQLite/Postgres).  
-  - `jobs` → job definitions  
-  - `job_state` → last run timestamps and execution control  
-  - `job_metrics` → runtime metrics (execution time, results count, errors)  
-
-- **Mock & live data modes**  
-  - **Live mode**: run queries directly against an openEHR CDR.  
-  - **Mock mode**: run queries from local JSON files (useful for testing or environments without a CDR).  
-
-- **AQL integration**  
-  Supports dynamically parameterized AQL queries with placeholders for `last_run_time` and `end_run_time`.
-
-- **Automated email output**  
-  Results can be sent to clinicians and researchers via email (CSV/PDF support planned).  
-  Email templates are fully configurable in YAML.
-
-- **Metrics & logging**  
-  - Centralized logging with configurable verbosity.  
-  - Daily log rotation with automatic cleanup (30-day retention).  
-  - Metrics captured per job run (success, error count, execution duration, etc.).
-
-- **Extensible architecture**  
-  Designed to support:  
-  - Threshold-based **alerting**  
-  - **FHIR resource generation** (for interoperability)  
-  - **Dashboard visualisation** and job management interface  
-
----
-
-## 📂 Project Structure
-
-```
-Cohort_Watch/
-│
-├── src/
-│   ├── main.py              # Entry point, orchestrates job execution
-│   ├── config.py            # Loads .env and YAML settings
-│   ├── utils/
-│   │   ├── db/
-│   │   │   ├── connection.py   # Database connection (SQLite/Postgres)
-│   │   │   ├── jobs.py         # Job table helpers
-│   │   │   ├── state.py        # Job state management
-│   │   │   └── metrics.py      # Metrics logging
-│   │   └── email.py            # Email sending utilities
-│   └── ...
-│
-├── config/
-│   ├── settings.yml         # Global + job-level configuration
-│   ├── .env                 # Environment variables (DB, email, etc.)
-│   └── ...
-│
-├── data/
-│   └── mock/openehr_results.json  # Example mock dataset
-│
-├── init_db.py               # Script to initialize and seed DB
-└── README.md                # Project documentation
+```bash
+cd deploy
+export JWT_SECRET=change-me
+export EMAIL_HOST=smtp.example.com
+export EMAIL_PORT=587
+export EMAIL_USER=user@example.com
+export EMAIL_PASSWORD=secret
+export EMAIL_SENDER=cohortwatch@example.com
+export EMAIL_RECIPIENTS=doctor@example.com,researcher@example.org
+docker compose up --build
 ```
 
+**API Endpoints** (FastAPI):
+- `GET /health`
+- `POST /auth/login` (body: `{username,password}`)
+- `GET /jobs`
+- `POST /jobs` (body: `{name, description?, recipients[]}`)
+- `POST /jobs/{job_id}/run`
+- `GET /jobs/{job_id}/runs?limit=&offset=`
+- `GET /job_runs?job_id=&limit=&offset=`
+
+SMTP is optional; if not configured, emails are skipped with a log message.
+
+
 ---
 
-## ⚙️ Configuration
+## Security & Auth
+- JWT-based auth (HS256). Set `JWT_SECRET` in production.
+- All endpoints except `/health` and `/auth/login` require `Authorization: Bearer <token>`.
+- CORS is restricted via `CORS_ALLOW_ORIGINS` (comma-separated). Default allows `*` for dev.
 
-### Environment (`config/.env`)
-Defines DB connection and email server:
+## Minimal UI Console
+- Served from `ui/dist/` (via Nginx in `ui` service).
+- Login (admin/admin on first run), list jobs, trigger runs, view recent runs.
+- API proxied under `/api/*` and `/auth/*` by Nginx.
 
+
+
+---
+
+## Configuration
+Place your settings under `config/`:
+- `.env.sample` → copy to `.env` for environment variables (security, DB, email, CORS)
+- `settings.yml` → runtime flags (mock vs live, seeding hints, email toggles)
+
+Auth options:
+- **JWT** (default): obtain a token via `POST /auth/login` and send `Authorization: Bearer <token>`
+- **API Key**: set `API_KEY` in `.env` and send header `X-API-Key: <value>` to access protected endpoints
+
+Change password:
 ```
-DB_TYPE=sqlite
-DB_PATH=application.db
-
-EMAIL_HOST=smtp.mailserver.com
-EMAIL_PORT=587
-EMAIL_USER=user@example.com
-EMAIL_PASSWORD=secret
+POST /auth/change_password?old_password=...&new_password=...
+Authorization: Bearer <token>
 ```
 
-### Global Settings (`config/settings.yml`)
-Controls runtime behavior:
-
-```yaml
-mock_mode: true
-logging:
-  verbose: true
-
-email:
-  sender: cohortwatch@example.com
-  recipients:
-    - doctor@example.com
-    - researcher@example.org
-```
-
-### Jobs (DB-driven)
-Jobs are stored in the `jobs` table and can be inserted/updated via `init_db.py` or directly in the DB.  
-Each job contains:
-- Name & description  
-- AQL query template  
-- Interval (hours/minutes)  
-- Recipients for results  
 
 ---
 
-## 🚀 How It Works
+## New Security & Ops Features
+- **Role-based access**: `admin` and `viewer`. Admin required for mutating actions (create job, run job).
+- **Password reset via email token**:
+  - `POST /auth/request_reset?username=<name>` → sends token by email
+  - `POST /auth/reset_password?token=<token>&new_password=<pwd>`
+- **API Key support**: set `API_KEY` in `.env`, send `X-API-Key` header.
+- **Metrics dashboard endpoints**:
+  - `GET /metrics/summary?n=10` → last *n* runs per job + success rates
+  - `GET /metrics/job/{job_id}?n=25` → detailed recent runs for a job
 
-1. **Startup**  
-   - `init_db.py` ensures required tables (`jobs`, `job_state`, `job_metrics`) are created and seeded.  
 
-2. **Job Execution**  
-   - `main.py` loads job definitions from the DB.  
-   - Each job retrieves its `last_run_time` from `job_state`.  
-   - AQL queries are parameterized with `last_run_time` and `end_run_time`.  
 
-3. **Query Execution**  
-   - In **live mode**, queries run against an openEHR CDR.  
-   - In **mock mode**, results are loaded from JSON in `/data/mock/`.  
+### Default seeded users (dev)
+- **admin** / **admin** — role: admin — email: from `SEED_ADMIN_EMAIL` (default `admin@example.com`)
+- **viewer** / **viewer** — role: viewer — email: from `SEED_VIEWER_EMAIL` (default `viewer@example.com`)
 
-4. **Metrics Logging**  
-   - Execution results (success/failure, counts, runtime) are written to `job_metrics`.  
+The UI console now includes a **Metrics Summary** panel (last N runs per job, success rates).
 
-5. **Email Reporting**  
-   - Results are formatted and emailed using templates defined in YAML.  
 
----
+### Admin Endpoints (Users & Jobs)
+- `GET /users` — list users (admin)
+- `POST /users` — create user (admin) `{username,email,password,role,is_active}`
+- `PATCH /users/{id}` — update email/password/role/is_active (admin)
+- `DELETE /users/{id}` — delete user (admin)
+- `DELETE /jobs/{id}` — delete a job and its runs (admin)
 
-## 🔮 Roadmap
 
-- [ ] Add **alert logic** (thresholds, anomaly detection).  
-- [ ] Support **CSV/PDF reporting** in email attachments.  
-- [ ] Generate **FHIR resources** (Condition, Procedure, etc.) from cohort results.  
-- [ ] Web-based **dashboard** for job management and visualisation.  
-- [ ] Role-based access control for clinician/researcher logins.  
-
----
-
-## 📄 License
-
-MIT License – open for research and innovation.  
-
----
-
-## 🧑‍💻 Authors
-
-Developed by [Michael Anywar](https://www.alpamax.eu) and collaborators under the **Cohort_Watch** initiative.
+### Job management & export
+- `PATCH /jobs/{id}` — update job `description`, `recipients`, `is_active`
+- `GET /jobs/{id}/export/csv` — download latest archived CSV (run the job first)
+- `GET /jobs/{id}/export/pdf` — download latest archived PDF
